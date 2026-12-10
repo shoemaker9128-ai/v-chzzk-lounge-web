@@ -30,13 +30,23 @@ def get(url):
 
 
 def fetch_lives():
+    # Pagination cursor boundaries can overlap rows, so the same liveId
+    # may appear on two consecutive pages. Dedup here (first occurrence
+    # wins) so downstream counts / trend / prev.json never see duplicates.
     lives = []
+    seen_ids = set()
     cursor = ""
     for _ in range(MAX_PAGES):
         url = f"{API}/lives?size={PAGE_SIZE}{cursor}"
         content = get(url).get("content") or {}
         data = content.get("data") or []
-        lives.extend(data)
+        for live in data:
+            live_id = live.get("liveId")
+            if live_id is not None:
+                if live_id in seen_ids:
+                    continue
+                seen_ids.add(live_id)
+            lives.append(live)
         nxt = (content.get("page") or {}).get("next")
         if not nxt or not data:
             break
