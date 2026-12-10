@@ -37,6 +37,7 @@
   header::after{content:'';display:block;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:.45}
   .logo small{font-size:12px;color:var(--muted);font-weight:500;margin-left:6px}
   .updated{font-size:11px;color:var(--muted);margin-top:3px}
+  .stale-banner{display:none;background:#fff3cd;color:#7a5b00;border-bottom:1px solid #f0d48a;font-size:13px;font-weight:700;text-align:center;padding:9px 16px}
   .updated .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:4px;animation:pulse 1.6s infinite}
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
 
@@ -170,6 +171,7 @@
     <div class="updated"><span class="dot"></span><span id="updatedAt">불러오는 중…</span></div>
   </div>
 </header>
+<div class="stale-banner" id="staleBanner" role="alert" style="display:none"></div>
 
 <div class="controls">
   <input class="search" id="search" type="search" placeholder="스트리머, 방송 제목, 태그 검색" autocomplete="off">
@@ -372,6 +374,22 @@ function render(){
   $('grid').innerHTML = list.map(l => cardHtml(l, false)).join('');
 }
 
+const STALE_MS = 60 * 60 * 1000; // ~1 hour
+function staleBannerText(updatedAt){
+  if (!updatedAt) return null;
+  const ageMs = Date.now() - new Date(updatedAt).getTime();
+  if (!(ageMs > STALE_MS)) return null;
+  const hours = Math.floor(ageMs / 3600000);
+  return `데이터가 ${hours}시간 전 것입니다 — 실시간이 아닐 수 있습니다`;
+}
+function renderStaleBanner(){
+  const el = $('staleBanner');
+  if (!el) return;
+  const text = staleBannerText(state.updatedAt);
+  if (text) { el.textContent = text; el.style.display = 'block'; }
+  else { el.textContent = ''; el.style.display = 'none'; }
+}
+
 async function load(){
   try {
     const res = await fetch(`data/lives.json?t=${Date.now()}`, { cache: 'no-store' });
@@ -386,6 +404,7 @@ async function load(){
     if (!state.picks.length) pickHidden();
     const d = new Date(data.updatedAt);
     $('updatedAt').textContent = `마지막 업데이트 ${d.toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · ${data.count}개 방송`;
+    renderStaleBanner();
     const totalViewers = state.lives.reduce((s, l) => s + (l.viewers || 0), 0);
     const top = state.lives[0];
     const rising = state.lives.filter(l => l.trend && l.trend.delta >= 10 && l.trend.pct >= 30).length;
@@ -485,7 +504,7 @@ document.addEventListener('mouseover', (e) => {
     thumb.appendChild(video);
     hoverVideo = video;
     if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = src;
+      video.src = live.playback;
     } else if (await loadHlsJs() && window.Hls && Hls.isSupported()) {
       if (hoverVideo !== video) return;
       hoverHls = new Hls({ capLevelToPlayerSize: true, maxBufferLength: 10 });
